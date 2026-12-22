@@ -23,6 +23,8 @@
     color-scheme:dark;
   }
   *{box-sizing:border-box}
+  /* no visible scroll bars anywhere; everything still scrolls */
+  *{scrollbar-width:none} *::-webkit-scrollbar{display:none}
   html,body{margin:0;height:100%}
   body{
     background:var(--base); color:var(--text); font-family:var(--font-body);
@@ -370,6 +372,20 @@
   .loginlist button:hover{background:var(--surface0)}
   .loginlist button.on{border-color:var(--mauve);background:rgba(203,166,247,.12)}
   .loginlist button small{display:block;color:var(--overlay1);font-family:var(--font-mono);font-size:10px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* drag handles for reordering logins and alt cards */
+  .loginrow{position:relative;flex:none;border-radius:7px}
+  .loginlist .loginrow button{padding-left:27px}
+  .grip{display:grid;place-items:center;flex:none;color:var(--overlay0);font-size:13px;line-height:1;cursor:grab;
+    touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+  .grip:hover,.dragging .grip{color:var(--mauve)}
+  .loginrow .grip{position:absolute;left:0;top:0;bottom:0;width:26px}
+  .altcard.shut .grip{align-self:stretch;width:20px;margin:-7px -4px -7px -5px}
+  .altcard.open{position:relative}
+  .altcard.open>.grip{position:absolute;left:3px;top:4px;width:24px;height:30px}
+  .altcard.open>.ahead{padding-left:18px}
+  .dragging:not(.mk){position:relative;z-index:6;opacity:.85;box-shadow:0 8px 20px rgba(17,17,27,.6)}
+  .dragging .grip{cursor:grabbing}
+  .drophere{outline:2px dashed var(--mauve);outline-offset:-1px}
   .loginlist .none{color:var(--overlay1);font-size:12px;padding:6px 2px}
   .loginhead{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end;margin-bottom:12px}
   .loginhead input{width:100%;background:var(--base);border:1px solid var(--surface1);border-radius:6px;padding:5px 8px;min-height:32px}
@@ -991,12 +1007,13 @@
   const newUid = () => 'a'+Date.now().toString(36)+(uidN++).toString(36);
   const newAlt = () => ({uid:newUid(), ign:'', regions:[], mistralton:false, notes:['',''], storage:[], open:false});
   const PERBOX = 60;   // a PC box holds 60
-  // ditto, breeders and other are measured in PC boxes; raid teams and shinies are counted outright
+  // ditto, breeders, alpha and other are measured in PC boxes; raid teams and shinies are counted outright
   const KINDS = {
     ditto:   {t:'Ditto',     c:'var(--mauve)',    tag:'',                u:'box',  up:'boxes'},
     breeders:{t:'Breeders',  c:'var(--blue)',     tag:'Egg group',       u:'box',  up:'boxes'},
     raid:    {t:'Raid team', c:'var(--red)',      tag:'Raid type',       u:'team', up:'teams'},
     shinies: {t:'Shinies',   c:'var(--yellow)',   tag:'',                u:'',     up:'shinies'},
+    alpha:   {t:'Alpha',     c:'#ff5c5c',         tag:'',                u:'box',  up:'boxes'},   // a stronger red than Raid team
     other:   {t:'Other',     c:'var(--subtext0)', tag:'What is in it',   u:'box',  up:'boxes'},
   };
   const PLOTC='var(--green)', STOREDC='var(--teal)';
@@ -1065,11 +1082,12 @@
     return `<div class="piewrap${mini?' mini':''}"><svg viewBox="0 0 ${sz} ${sz}">${paths}</svg>${jet}</div>`;
   }
 
+  const GRIP='<span class="grip" title="Drag to reorder">⠿</span>';
   function altCard(a,j){
-    if(!a.open) return `<div class="altcard shut" data-j="${j}">${pie(a,true)}`+
+    if(!a.open) return `<div class="altcard shut" data-j="${j}">${GRIP}${pie(a,true)}`+
       `<div class="ahead" data-tog="1" style="flex:1"><span class="who${a.ign?'':' e'}">${escape(a.ign||'Alt '+(j+1))}</span>`+
       `<span class="chev2">▸</span></div></div>`;
-    return `<div class="altcard open" data-j="${j}">
+    return `<div class="altcard open" data-j="${j}">${GRIP}
       <div class="ahead" data-tog="1"><span class="slot">Alt ${j+1}</span><span class="who${a.ign?'':' e'}">${escape(a.ign||'unnamed')}</span><span class="chev2">▸</span></div>
       <div class="altbody">
         <input type="text" data-f="ign" value="${escape(a.ign)}" placeholder="IGN" autocomplete="off" spellcheck="false">
@@ -1156,6 +1174,7 @@
       ${tile('Breeders', n(t.breeders), bx(t.breeders), KINDS.breeders.c)}
       ${tile('Raid teams', n(t.raid), `team${t.raid===1?'':'s'}`, KINDS.raid.c)}
       ${tile('Shinies', n(t.shinies), 'caught', KINDS.shinies.c)}
+      ${tile('Alphas', n(t.alpha), bx(t.alpha), KINDS.alpha.c)}
       ${tile('Stored', n(t.mons), `${n(Math.round(t.boxes*10)/10)} box${Math.round(t.boxes*10)/10===1?'':'es'} · ditto + breeders`, STOREDC)}`;
   }
 
@@ -1178,7 +1197,7 @@
     const n=state.logins.length, L=state.logins[state.loginSel]||null;
     $('altSum').textContent = altSummary();
     $('loginList').innerHTML = n
-      ? state.logins.map((x,i)=>`<button data-i="${i}" class="${i===state.loginSel?'on':''}">${escape(x.name||'Login '+(i+1))}<small>${escape(x.alts.map(a=>a.ign||'—').join(' · '))}</small></button>`).join('')
+      ? state.logins.map((x,i)=>`<div class="loginrow">${GRIP}<button data-i="${i}" class="${i===state.loginSel?'on':''}">${escape(x.name||'Login '+(i+1))}<small>${escape(x.alts.map(a=>a.ign||'—').join(' · '))}</small></button></div>`).join('')
       : '<div class="none">No logins yet.</div>';
     $('loginList').querySelectorAll('button[data-i]').forEach(b=>b.onclick=()=>{ state.loginSel=+b.dataset.i; save(); renderAlts(); });
     const d=$('altDetail');
@@ -1225,6 +1244,56 @@
           save(); }); });
     });
   }
+  // ---------- drag by the grip to reorder ----------
+  // The page layout stays still during a drag: the held item follows the pointer, the spot it
+  // would take is outlined, and drop(from,to) moves the data only on release.
+  function dragSort(host, itemSel, drop){
+    host.addEventListener('pointerdown', e=>{
+      const grip=e.target.closest('.grip'); if(!grip || e.button!==0 || !e.isPrimary) return;
+      e.preventDefault();
+      const it=grip.closest(itemSel), box=it.parentElement, items=[...box.querySelectorAll(itemSel)], from=items.indexOf(it);
+      const page=document.scrollingElement, inner=box.scrollHeight>box.clientHeight+1 && getComputedStyle(box).overflowY==='auto';
+      const sc=inner?box:page;                               // what auto-scrolls near its edges
+      const maxTop=sc.scrollHeight-sc.clientHeight;          // measured now, the held item can stretch it later
+      const scrolled=()=>page.scrollTop+(inner?box.scrollTop:0), s0=scrolled();
+      const x0=e.clientX, y0=e.clientY; let x=x0, y=y0, to=from, raf=0;
+      const frame=()=>{
+        const b=box.getBoundingClientRect(), top=inner?b.top:0, bot=inner?b.bottom:innerHeight;
+        if(y!==y0){
+          if(y<top+28) sc.scrollTop-=7;
+          else if(y>bot-28 && sc.scrollTop<maxTop) sc.scrollTop=Math.min(maxTop, sc.scrollTop+7);
+        }
+        const dx=itemSel==='.loginrow'?0:x-x0, dy=y-y0+scrolled()-s0;
+        it.style.transform=`translate(${dx}px,${dy}px)`;
+        const py=clamp(y, b.top+1, b.bottom-1); let best=Infinity;
+        items.forEach((el,i)=>{ const r=el.getBoundingClientRect(), ox=i===from?dx:0, oy=i===from?dy:0;   // held item counts at its home spot
+          const d=Math.hypot(Math.max(r.left-ox-x, 0, x-r.right+ox), Math.max(r.top-oy-py, 0, py-r.bottom+oy));
+          if(d<best){ best=d; to=i; } });
+        items.forEach((el,i)=>el.classList.toggle('drophere', i===to && to!==from));
+        raf=requestAnimationFrame(frame);
+      };
+      const move=ev=>{ if(ev.pointerId===e.pointerId){ x=ev.clientX; y=ev.clientY; } };
+      const end=ev=>{ if(ev.pointerId!==e.pointerId) return;
+        if(ev.type==='pointerup'){ move(ev); cancelAnimationFrame(raf); frame(); }
+        cancelAnimationFrame(raf);
+        for(const t of ['pointerup','pointercancel','lostpointercapture']) grip.removeEventListener(t,end);
+        grip.removeEventListener('pointermove',move);
+        it.classList.remove('dragging'); it.style.transform=''; items.forEach(el=>el.classList.remove('drophere'));
+        if(ev.type==='pointerup' && to!==from && it.isConnected) drop(from,to); };
+      grip.setPointerCapture(e.pointerId);
+      grip.addEventListener('pointermove',move);
+      for(const t of ['pointerup','pointercancel','lostpointercapture']) grip.addEventListener(t,end);
+      it.classList.add('dragging'); frame();
+    });
+  }
+  const moveItem=(arr,from,to)=>arr.splice(to,0,arr.splice(from,1)[0]);
+  dragSort($('loginList'), '.loginrow', (from,to)=>{
+    const sel=state.logins[state.loginSel]; moveItem(state.logins,from,to);
+    state.loginSel=state.logins.indexOf(sel);   // the same login stays open
+    save(); renderAlts(); });
+  dragSort($('altDetail'), '.altcard', (from,to)=>{
+    moveItem(state.logins[state.loginSel].alts,from,to); save(); renderAlts(); });
+
   $('addLogin').onclick=()=>{ fixAlts();
     state.logins.push({name:'Login '+(state.logins.length+1), email:'', alts:[newAlt(),newAlt(),newAlt()]});
     state.loginSel=state.logins.length-1; save(); renderAlts(); };
@@ -1302,6 +1371,15 @@
   function scrollToNow(smooth){ const sc=$('scroller'); const x=toDisp(nowHours())*pph();
     sc.scrollTo({left:Math.max(0, x - sc.clientWidth*0.3), behavior:smooth?'smooth':'auto'}); }
   $('nowBtn').onclick=()=>{ if(!state.zoom){ state.zoom=focusZoom(); $('zoom').value=state.zoom; save(); render(); } scrollToNow(true); };
+  // a plain wheel moves the week sideways; at either end the page scrolls as usual
+  // the berry glossary table gets the same, since its bar is hidden too
+  for(const sc of [$('scroller'), document.querySelector('.gwrap')]) sc.addEventListener('wheel', e=>{
+    if(e.ctrlKey || e.shiftKey || !e.deltaY || Math.abs(e.deltaX)>=Math.abs(e.deltaY)) return;
+    const max=sc.scrollWidth-sc.clientWidth;
+    if(e.deltaY<0 ? sc.scrollLeft<=1 : sc.scrollLeft>=max-1) return;
+    e.preventDefault();
+    sc.scrollLeft += e.deltaY * (e.deltaMode===1 ? 33 : e.deltaMode===2 ? sc.clientWidth : 1);
+  }, {passive:false});
   function focusZoom(){ const w=$('scroller').clientWidth||1200; return Math.max(6, Math.min(22, Math.round(w/48))); }
 
   { const ig=$('ign');
