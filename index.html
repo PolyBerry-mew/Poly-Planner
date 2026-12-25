@@ -84,7 +84,9 @@
 
   /* Timeline */
   .board{background:var(--mantle);border:1px solid var(--surface0);border-radius:12px;overflow:hidden}
-  .scroller{overflow-x:auto;overflow-y:hidden;position:relative}
+  .scroller{overflow-x:auto;overflow-y:hidden;position:relative;scrollbar-width:thin;scrollbar-color:var(--surface2) var(--mantle)}
+  .scroller::-webkit-scrollbar{display:block;height:10px}
+  .scroller::-webkit-scrollbar-thumb{background:var(--surface2);border-radius:999px}
   .track{position:relative;min-width:100%}
   .dayhead{display:grid;position:sticky;top:0;z-index:5;background:var(--mantle);border-bottom:1px solid var(--surface1);height:44px}
   .day{position:relative;border-left:1px solid var(--surface1);padding:6px 8px 0;font-weight:600;font-size:13px}
